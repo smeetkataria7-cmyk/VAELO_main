@@ -6,6 +6,31 @@
    ========================================================================== */
 window.VAELO_BLOG = [
   {
+    slug: 'hybrid-commercials-real-talent-generated-worlds',
+    title: 'The Best AI Commercials Are Not Fully AI. Here Is Why.',
+    date: '2026-12-15',
+    author: 'Vaelo Creative',
+    tag: 'Industry',
+    cover: 'assets/blog/hybrid-commercials-real-talent-generated-worlds/cover.jpg',
+    excerpt: 'Full AI works for worlds nobody could afford to build. A real shoot still wins the moment a real face or a real product has to carry the ad. The strongest commercials this year are not choosing a side.',
+    keywords: 'AI commercial production, hybrid AI video production, AI vs traditional shoot, AI advertising production, blue screen AI backgrounds, AI generated environments video, commercial production decision, AI film production, video ad production cost',
+    body: [
+      'The question we get asked most about video right now is not "can AI do this." It mostly can. The real question is which parts of a given commercial should be AI, which parts need a real shoot, and whether the honest answer is both at once.',
+      '## What decides it is not budget first',
+      'It is tempting to frame this as a cost question and stop there. The more useful question is what the idea actually depends on. An idea that depends on a world, a scale, or an effect nobody could reasonably build or travel to is a strong AI candidate. An idea that depends on a real performance, a recognizable face, or the exact texture of a real product in someone\'s hands is still a real-shoot problem, because audiences notice the moment a face or a product looks almost right.',
+      '## Where fully generated work earns its place',
+      'Worlds are the clearest case: a commercial set across a classroom, a seaside, and a desert in the same thirty seconds would once have meant three builds and three travel days. Generated end to end, it is a production timeline measured in days, not weeks, and every new version of the spot for a different market or platform is a fraction of the cost of the first one. That is a genuine shift, not a gimmick: versioning used to be the expensive part of a campaign, and now it is close to free.',
+      '![A single commercial moving through three built worlds without three separate shoot days](assets/blog/hybrid-commercials-real-talent-generated-worlds/fig-1.png)',
+      '## Where a real shoot still has to happen',
+      'Performance is the honest limit. A real actor\'s timing, a real reaction, a real product held and used the way it is actually used, these are still the hardest things to generate convincingly, and the region\'s audiences are quick to notice when a face or a dish reads as slightly wrong. The practical fix most productions are landing on is not choosing one route for the whole spot. It is shooting the talent for real, on a blue screen stage if needed, and generating everything around them: the environment, the extensions, the scale the budget could never have built on location.',
+      '![Real talent shot on stage, with the world around them generated to match lens and shadow](assets/blog/hybrid-commercials-real-talent-generated-worlds/fig-2.png)',
+      '## The part nobody plans for until it is late',
+      'Approvals work differently on a hybrid job, and skipping that conversation is where most of the friction we see actually comes from. A brand needs to sign off on the look before generation starts, not after, the same way a client would approve a location scout before a shoot day gets booked. Consent and usage terms for any likeness need to be explicit and on record before a single frame is generated, not assumed. And whether the finished spot needs to disclose that it used AI is a decision to make at the brief stage, not a question that comes up after the client has already seen a cut they love.',
+      '![A locked style frame and a clear consent record before a single shot gets generated](assets/blog/hybrid-commercials-real-talent-generated-worlds/fig-3.png)',
+      'We run commercial work this way by default now: real performance where the ad needs one, generated scale where it does not, and the approval and consent conversation held at the brief, not bolted on after a cut is already in review. The question worth asking before the next production is not whether to use AI. It is which three or four shots in the script actually need a camera at all.'
+    ]
+  },
+  {
     slug: 'ai-agents-and-the-approval-problem',
     title: 'AI Agents Can Run Your Workflow. They Cannot Run Your Approvals.',
     date: '2026-10-24',
