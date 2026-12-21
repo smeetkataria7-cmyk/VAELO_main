@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vaelo Messages</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand">Vaelo <span>Messages</span></div>
+    <nav>
+      <button class="nav-item active" data-page="inbox">Inbox <em id="unreadCount"></em></button>
+      <button class="nav-item" data-page="automations">Automations</button>
+      <button class="nav-item" data-page="contacts">Contacts</button>
+      <button class="nav-item" data-page="team">Team</button>
+      <button class="nav-item" data-page="billing">Billing</button>
+    </nav>
+    <div class="side-foot">Prototype · sample data<br>Not connected to Meta yet</div>
+  </aside>
+
+  <main class="main">
+    <!-- INBOX -->
+    <section class="page active" id="page-inbox">
+      <div class="inbox">
+        <div class="thread-list">
+          <div class="toolbar">
+            <input id="search" placeholder="Search conversations">
+            <div class="filters">
+              <button class="chip active" data-ch="all">All</button>
+              <button class="chip" data-ch="whatsapp">WhatsApp</button>
+              <button class="chip" data-ch="instagram">Instagram</button>
+            </div>
+            <div class="filters">
+              <button class="chip active" data-st="open">Open</button>
+              <button class="chip" data-st="pending">Pending</button>
+              <button class="chip" data-st="closed">Closed</button>
+            </div>
+          </div>
+          <ul id="threads"></ul>
+        </div>
+
+        <div class="thread-view" id="threadView">
+          <div class="empty">Select a conversation</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- AUTOMATIONS -->
+    <section class="page" id="page-automations">
+      <h1>Automations</h1>
+      <p class="muted">Keyword rules reply automatically when a message matches. Matching is case-insensitive.</p>
+      <form id="ruleForm" class="card form-row">
+        <input id="ruleChannel" required placeholder="Channel: whatsapp or instagram" list="chans">
+        <datalist id="chans"><option value="whatsapp"><option value="instagram"></datalist>
+        <input id="ruleKeyword" required placeholder="Keyword, e.g. price">
+        <input id="ruleReply" required placeholder="Auto-reply text">
+        <button class="btn" type="submit">Add rule</button>
+      </form>
+      <ul class="list" id="rules"></ul>
+    </section>
+
+    <!-- CONTACTS -->
+    <section class="page" id="page-contacts">
+      <h1>Contacts</h1>
+      <p class="muted">A contact is <strong>engaged</strong> when they have both sent and received at least one message in the month. Pro billing counts engaged contacts.</p>
+      <table class="table">
+        <thead><tr><th>Name</th><th>Channel</th><th>Stage</th><th>Engaged this month</th></tr></thead>
+        <tbody id="contactRows"></tbody>
+      </table>
+    </section>
+
+    <!-- TEAM -->
+    <section class="page" id="page-team">
+      <h1>Team</h1>
+      <p class="muted"><span id="seatCount"></span> seats used.</p>
+      <ul class="list" id="teamList"></ul>
+    </section>
+
+    <!-- BILLING -->
+    <section class="page" id="page-billing">
+      <h1>Billing</h1>
+      <div class="tiers">
+        <div class="card tier">
+          <h3>Free</h3><div class="price">$0</div>
+          <ul><li>1 seat</li><li>5 automations</li><li>Shared inbox</li><li>Broadcasts</li></ul>
+        </div>
+        <div class="card tier featured">
+          <h3>Pro</h3><div class="price">$15<small>/mo</small></div>
+          <ul><li>5 seats</li><li>10 automations</li><li>AI copilot</li><li>Analytics and API</li></ul>
+          <p class="muted small">Base price covers 500 engaged contacts.</p>
+        </div>
+        <div class="card tier">
+          <h3>Premium</h3><div class="price">Custom</div>
+          <ul><li>Unlimited seats</li><li>Unlimited automations</li><li>Roles and permissions</li><li>Dedicated manager</li></ul>
+        </div>
+      </div>
+      <div class="card calc">
+        <h3>Pro cost calculator</h3>
+        <label>Engaged contacts per month: <strong id="engVal">2,500</strong></label>
+        <input type="range" id="engRange" min="500" max="100000" step="500" value="2500">
+        <p>Estimated price: <strong id="engPrice"></strong>. Rate used is a placeholder curve for planning, to be replaced with the final Vaelo price list.</p>
+      </div>
+    </section>
+  </main>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
