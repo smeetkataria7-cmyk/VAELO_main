@@ -112,3 +112,13 @@ select.ctl { background: var(--panel); border: 1px solid var(--line); border-rad
   .inbox { grid-template-columns: 1fr; }
   .tiers, .form-row { grid-template-columns: 1fr; }
 }
+
+.banner { position: fixed; top: 0; left: 0; right: 0; z-index: 20; background: var(--accent); color: var(--black); padding: 8px 14px; font-size: 13px; font-weight: 600; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.banner .chip { background: var(--black); color: var(--off); border-color: var(--black); }
+.notice { color: var(--accent); font-size: 12px; margin: 6px 0 0; }
+.link-btn { background: none; border: 0; color: var(--dim); cursor: pointer; font-size: 12px; padding: 0; text-decoration: underline; }
+.code { display: block; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; word-break: break-all; margin: 6px 0 10px; font-size: 13px; }
+.connect { max-width: 620px; margin-top: 18px; }
+.connect label { display: grid; gap: 6px; margin-bottom: 10px; }
+.connect input { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; color: inherit; font: inherit; }
+.connect .btn { justify-self: start; }

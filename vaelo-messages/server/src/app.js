@@ -3,11 +3,22 @@ const express = require("express");
 const auth = require("./auth");
 const meta = require("./meta");
 const { PLANS, proPrice } = require("./pricing");
+const { sendMail } = require("./mail");
+const { securityHeaders, rateLimit } = require("./security");
+const stripe = require("./stripe");
+
+const APP_URL = () => (process.env.APP_URL || "http://localhost:3000").replace(/\/$/, "");
+const HOUR = 60 * 60 * 1000;
 
 function createApp(pool) {
   const app = express();
   app.disable("x-powered-by");
+  app.set("trust proxy", 1); // Render sits behind a proxy, so req.ip is the real client
+  app.use(securityHeaders);
   app.use(express.json({ limit: "256kb", verify: (req, _res, buf) => { req.rawBody = buf; } }));
+  const loginLimit = rateLimit({ name: "login", limit: 10, windowMs: 15 * 60 * 1000 });
+  const resetLimit = rateLimit({ name: "reset", limit: 5, windowMs: HOUR });
+  const signupLimit = rateLimit({ name: "signup", limit: 10, windowMs: HOUR });
   app.use(express.static(path.join(__dirname, "..", "..", "public")));
 
   const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -18,7 +29,7 @@ function createApp(pool) {
     const s = auth.currentSession(req);
     if (!s) return res.status(401).json({ error: "Not signed in" });
     const { rows } = await q(
-      "select id, org_id, email, name, role from users where id = $1 and org_id = $2", [s.uid, s.org]);
+      "select id, org_id, email, name, role, email_verified_at from users where id = $1 and org_id = $2", [s.uid, s.org]);
     if (!rows[0]) return res.status(401).json({ error: "Not signed in" });
     req.user = rows[0];
     next();
@@ -32,7 +43,20 @@ function createApp(pool) {
   }
 
   // ---- auth
-  app.post("/api/signup", wrap(async (req, res) => {
+  async function issueToken(userId, kind, hours) {
+    const { token, hash } = auth.newToken();
+    await q("insert into auth_tokens (token_hash, user_id, kind, expires_at) values ($1,$2,$3, now() + ($4 || ' hours')::interval)",
+      [hash, userId, kind, String(hours)]);
+    return token;
+  }
+
+  async function sendVerifyEmail(userId, email) {
+    const token = await issueToken(userId, "verify", 72);
+    await sendMail({ to: email, subject: "Confirm your Vaelo Messages email",
+      text: `Confirm your email to finish setting up Vaelo Messages:\n\n${APP_URL()}/?verify=${token}\n\nThis link expires in 72 hours.` });
+  }
+
+  app.post("/api/signup", signupLimit, wrap(async (req, res) => {
     const { orgName, name, email, password } = req.body || {};
     if (!orgName || !name || !email || !password || password.length < 8) {
       return res.status(400).json({ error: "Fill in every field. Password needs 8+ characters." });
@@ -44,10 +68,11 @@ function createApp(pool) {
       "insert into users (org_id, email, name, role, password_hash) values ($1,$2,$3,'owner',$4) returning id, org_id, email, name, role",
       [org.id, String(email).toLowerCase(), name, auth.hashPassword(password)])).rows[0];
     auth.setSession(res, user);
+    await sendVerifyEmail(user.id, user.email).catch((err) => console.error("verify mail failed", err.message));
     res.status(201).json({ user });
   }));
 
-  app.post("/api/login", wrap(async (req, res) => {
+  app.post("/api/login", loginLimit, wrap(async (req, res) => {
     const { email, password } = req.body || {};
     const { rows } = await q("select * from users where email = $1", [String(email || "").toLowerCase()]);
     const user = rows[0];
@@ -67,14 +92,91 @@ function createApp(pool) {
       devMode: meta.mockMode() } });
   }));
 
+  // Plan changes only happen through Stripe (see /api/billing/checkout and the Stripe webhook).
   app.patch("/api/org", requireUser, requireRole("owner", "admin"), wrap(async (req, res) => {
-    const { waPhoneNumberId, igAccountId, plan } = req.body || {};
-    if (plan && !PLANS[plan]) return res.status(400).json({ error: "Unknown plan" });
+    const { waPhoneNumberId, igAccountId } = req.body || {};
+    const clean = (v) => (v === undefined ? null : String(v).trim().slice(0, 64) || "");
     await q(
-      `update orgs set wa_phone_number_id = coalesce($2, wa_phone_number_id),
-         ig_account_id = coalesce($3, ig_account_id), plan = coalesce($4, plan) where id = $1`,
-      [req.user.org_id, waPhoneNumberId || null, igAccountId || null, plan || null]);
+      `update orgs set wa_phone_number_id = coalesce(nullif($2,''), wa_phone_number_id),
+         ig_account_id = coalesce(nullif($3,''), ig_account_id) where id = $1`,
+      [req.user.org_id, clean(waPhoneNumberId), clean(igAccountId)]);
     res.json({ ok: true });
+  }));
+
+  app.get("/api/org/connect", requireUser, requireRole("owner", "admin"), wrap(async (req, res) => {
+    const org = await orgRow(req.user.org_id);
+    const origin = process.env.APP_URL ? APP_URL() : `${req.protocol}://${req.get("host")}`;
+    res.json({
+      waPhoneNumberId: org.wa_phone_number_id, igAccountId: org.ig_account_id,
+      callbackUrl: `${origin}/api/webhooks/meta`,
+      verifyTokenConfigured: Boolean(process.env.META_VERIFY_TOKEN),
+    });
+  }));
+
+  // ---- email verification and password reset
+  app.post("/api/verify", wrap(async (req, res) => {
+    const hash = auth.hashToken((req.body || {}).token || "");
+    const { rows } = await q(
+      `update auth_tokens set used_at = now() where token_hash = $1 and kind = 'verify'
+         and used_at is null and expires_at > now() returning user_id`, [hash]);
+    if (!rows[0]) return res.status(400).json({ error: "This link is invalid or has expired." });
+    await q("update users set email_verified_at = now() where id = $1", [rows[0].user_id]);
+    res.json({ ok: true });
+  }));
+
+  app.post("/api/verify/resend", requireUser, resetLimit, wrap(async (req, res) => {
+    await sendVerifyEmail(req.user.id, req.user.email);
+    res.json({ ok: true });
+  }));
+
+  // Always answers the same way, so the form can't be used to find out which emails have accounts.
+  app.post("/api/password/request", resetLimit, wrap(async (req, res) => {
+    const email = String((req.body || {}).email || "").toLowerCase();
+    const { rows } = await q("select id, email from users where email = $1", [email]);
+    if (rows[0]) {
+      const token = await issueToken(rows[0].id, "reset", 1);
+      await sendMail({ to: rows[0].email, subject: "Reset your Vaelo Messages password",
+        text: `Use this link to choose a new password. It expires in 1 hour:\n\n${APP_URL()}/?reset=${token}\n\nIf you did not ask for this, ignore this email.` })
+        .catch((err) => console.error("reset mail failed", err.message));
+    }
+    res.json({ ok: true, message: "If that email has an account, a reset link is on its way." });
+  }));
+
+  app.post("/api/password/reset", wrap(async (req, res) => {
+    const { token, password } = req.body || {};
+    if (!password || password.length < 8) return res.status(400).json({ error: "Password needs 8+ characters." });
+    const { rows } = await q(
+      `update auth_tokens set used_at = now() where token_hash = $1 and kind = 'reset'
+         and used_at is null and expires_at > now() returning user_id`, [auth.hashToken(token || "")]);
+    if (!rows[0]) return res.status(400).json({ error: "This link is invalid or has expired." });
+    await q("update users set password_hash = $2 where id = $1", [rows[0].user_id, auth.hashPassword(password)]);
+    res.json({ ok: true });
+  }));
+
+  // ---- billing (Stripe)
+  app.post("/api/billing/checkout", requireUser, requireRole("owner", "admin"), wrap(async (req, res) => {
+    if (!stripe.configured()) return res.status(503).json({ error: "Billing is not set up yet." });
+    const org = await orgRow(req.user.org_id);
+    if (org.plan !== "free") return res.status(400).json({ error: "Your account is already on a paid plan." });
+    const session = await stripe.createCheckoutSession({ orgId: org.id, orgName: org.name, email: req.user.email, appUrl: APP_URL() });
+    res.json({ url: session.url });
+  }));
+
+  app.post("/api/webhooks/stripe", wrap(async (req, res) => {
+    const event = stripe.verifyWebhook(req.rawBody ? req.rawBody.toString("utf8") : "", req.headers["stripe-signature"]);
+    if (!event) return res.sendStatus(400);
+    const obj = event.data && event.data.object;
+    if (event.type === "checkout.session.completed" && obj.client_reference_id) {
+      await q(
+        `update orgs set plan = 'pro', plan_status = 'active', stripe_customer_id = $2, stripe_subscription_id = $3
+          where id = $1`, [obj.client_reference_id, obj.customer, obj.subscription]);
+    } else if (event.type === "customer.subscription.updated" && obj.id) {
+      const plan = ["active", "trialing"].includes(obj.status) ? "pro" : "free";
+      await q("update orgs set plan = $2, plan_status = $3 where stripe_subscription_id = $1", [obj.id, plan, obj.status]);
+    } else if (event.type === "customer.subscription.deleted" && obj.id) {
+      await q("update orgs set plan = 'free', plan_status = 'canceled' where stripe_subscription_id = $1", [obj.id]);
+    }
+    res.sendStatus(200);
   }));
 
   // ---- inbox

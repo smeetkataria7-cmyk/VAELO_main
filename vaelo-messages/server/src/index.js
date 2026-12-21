@@ -2,6 +2,9 @@ const { makePool, migrate } = require("./db");
 const { createApp } = require("./app");
 
 async function start() {
+  if (process.env.NODE_ENV === "production" && !process.env.APP_URL) {
+    console.warn("APP_URL is not set: email links and Stripe redirects will point at localhost.");
+  }
   const pool = makePool();
   await migrate(pool);
   const app = createApp(pool);

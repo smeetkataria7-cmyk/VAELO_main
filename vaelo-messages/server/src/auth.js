@@ -27,6 +27,15 @@ function verifyPassword(password, stored) {
   return expected.length === test.length && crypto.timingSafeEqual(expected, test);
 }
 
+// One-time tokens for reset and verify links. Only the SHA-256 hash is stored.
+function newToken() {
+  const token = crypto.randomBytes(32).toString("base64url");
+  return { token, hash: crypto.createHash("sha256").update(token).digest("hex") };
+}
+function hashToken(token) {
+  return crypto.createHash("sha256").update(String(token)).digest("hex");
+}
+
 function sign(payload) {
   const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
   const sig = crypto.createHmac("sha256", secret()).update(body).digest("base64url");
@@ -66,4 +75,4 @@ function currentSession(req) {
   return unsign(readCookie(req, COOKIE));
 }
 
-module.exports = { hashPassword, verifyPassword, setSession, clearSession, currentSession, sign, unsign };
+module.exports = { hashPassword, verifyPassword, setSession, clearSession, currentSession, sign, unsign, newToken, hashToken };

@@ -65,3 +65,18 @@ create table if not exists rules (
   enabled    boolean not null default true,
   created_at timestamptz not null default now()
 );
+
+-- Password reset and email verification tokens (store only a hash of the token).
+create table if not exists auth_tokens (
+  token_hash text primary key,
+  user_id    integer not null references users(id) on delete cascade,
+  kind       text not null,                             -- reset | verify
+  expires_at timestamptz not null,
+  used_at    timestamptz
+);
+
+-- Billing and verification state.
+alter table orgs add column if not exists stripe_customer_id text;
+alter table orgs add column if not exists stripe_subscription_id text;
+alter table orgs add column if not exists plan_status text not null default 'active';
+alter table users add column if not exists email_verified_at timestamptz;

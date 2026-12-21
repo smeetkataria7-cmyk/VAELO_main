@@ -27,17 +27,51 @@
   function showApp() {
     $("#auth").hidden = true; $("#appShell").hidden = false;
   }
-  document.querySelectorAll("[data-auth]").forEach((b) => b.addEventListener("click", () => {
-    document.querySelectorAll("[data-auth]").forEach((x) => x.classList.toggle("active", x === b));
-    $("#loginForm").hidden = b.dataset.auth !== "login";
-    $("#signupForm").hidden = b.dataset.auth !== "signup";
+  function showAuthForm(name) {
+    document.querySelectorAll("[data-auth]").forEach((x) => x.classList.toggle("active", x.dataset.auth === name));
+    $("#loginForm").hidden = name !== "login";
+    $("#signupForm").hidden = name !== "signup";
+    $("#forgotForm").hidden = name !== "forgot";
+    $("#resetForm").hidden = name !== "reset";
+    $("#forgotLink").hidden = name === "reset";
     $("#authError").hidden = true;
-  }));
+    $("#authNotice").hidden = true;
+  }
+  document.querySelectorAll("[data-auth]").forEach((b) => b.addEventListener("click", () => showAuthForm(b.dataset.auth)));
+  $("#forgotLink").addEventListener("click", () => showAuthForm("forgot"));
   function authError(msg) { const el = $("#authError"); el.textContent = msg; el.hidden = false; }
+  function authNotice(msg) { const el = $("#authNotice"); el.textContent = msg; el.hidden = false; }
+  $("#forgotForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const r = await api("POST", "/api/password/request", Object.fromEntries(new FormData(e.target)));
+      authNotice(r.message);
+    } catch (err) { authError(err.message); }
+  });
+  // Opened from a reset link: ?reset=TOKEN
+  const params = new URLSearchParams(location.search);
+  const resetToken = params.get("reset");
+  $("#resetForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const password = new FormData(e.target).get("password");
+    try {
+      await api("POST", "/api/password/reset", { token: resetToken, password });
+      history.replaceState(null, "", "/");
+      showAuthForm("login");
+      authNotice("Password updated. Sign in with your new password.");
+    } catch (err) { authError(err.message); }
+  });
+  // Opened from a verify link: ?verify=TOKEN
+  async function handleVerifyLink() {
+    const token = params.get("verify");
+    if (!token) return;
+    history.replaceState(null, "", "/");
+    try { await api("POST", "/api/verify", { token }); } catch (_) {}
+  }
   $("#loginForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(e.target));
-    try { await api("POST", "/api/login", f); await boot(); } catch (err) { authError(err.message); }
+    try { await api("POST", "/api/login", f); await handleVerifyLink(); await boot(); } catch (err) { authError(err.message); }
   });
   $("#signupForm").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -64,6 +98,7 @@
     if (page === "automations") return loadRules();
     if (page === "contacts") return loadContacts();
     if (page === "team") return loadTeam();
+    if (page === "settings") return loadConnect();
     if (page === "billing") return loadBilling();
   }
 
@@ -229,7 +264,48 @@
       <p>Plan: <strong>${esc(b.plan)}</strong> · Seats: ${b.seatsUsed}${b.limits.seats === null ? "" : " / " + b.limits.seats}
       · Engaged contacts: <strong>${b.engagedContacts.toLocaleString("en-US")}</strong></p>
       <p class="muted small">${esc(b.note)}</p>`;
+    const canBill = ui.me && (ui.me.role === "owner" || ui.me.role === "admin");
+    $("#upgradeBox").innerHTML = b.plan === "free" && canBill
+      ? '<div class="card usage"><h3>Upgrade to Pro</h3><p class="muted small">Opens Stripe Checkout. You can cancel any time.</p><button class="btn" id="upgradeBtn">Upgrade to Pro</button><p id="upgradeError" class="error" hidden></p></div>'
+      : "";
+    const btn = $("#upgradeBtn");
+    if (btn) btn.addEventListener("click", async () => {
+      try {
+        const r = await api("POST", "/api/billing/checkout", {});
+        location.href = r.url;
+      } catch (err) { const el = $("#upgradeError"); el.textContent = err.message; el.hidden = false; }
+    });
   }
+
+  // ---- connect accounts
+  async function loadConnect() {
+    const c = await api("GET", "/api/org/connect");
+    $("#callbackUrl").textContent = c.callbackUrl;
+    $("#verifyStatus").textContent = c.verifyTokenConfigured
+      ? "Verify token is set on the server."
+      : "Verify token is not set on the server yet. Add META_VERIFY_TOKEN in Render.";
+    const f = $("#connectForm");
+    f.waPhoneNumberId.value = c.waPhoneNumberId || "";
+    f.igAccountId.value = c.igAccountId || "";
+    const canManage = ui.me && (ui.me.role === "owner" || ui.me.role === "admin");
+    f.hidden = !canManage;
+  }
+  $("#connectForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const note = $("#connectNotice");
+    try {
+      await api("PATCH", "/api/org", Object.fromEntries(new FormData(e.target)));
+      note.textContent = "Saved."; note.hidden = false;
+    } catch (err) { note.textContent = err.message; note.hidden = false; }
+  });
+
+  // Resend verification link from the banner
+  $("#resendVerify").addEventListener("click", async () => {
+    try {
+      await api("POST", "/api/verify/resend", {});
+      $("#verifyNotice").textContent = " Sent. Check your inbox.";
+    } catch (err) { $("#verifyNotice").textContent = " " + err.message; }
+  });
 
   // ---- Pro calculator (same placeholder curve as the server)
   const CURVE = [[500, 15], [2500, 20], [10000, 65], [100000, 420], [1000000, 3500], [2000000, 6600]];
@@ -250,12 +326,19 @@
 
   // ---- boot
   async function boot() {
+    await handleVerifyLink();
     let me;
-    try { me = await api("GET", "/api/me"); } catch (_) { showAuth(); return; }
+    try { me = await api("GET", "/api/me"); } catch (_) {
+      showAuth();
+      if (resetToken) showAuthForm("reset");
+      return;
+    }
     ui.me = me.user; ui.org = me.org;
     $("#orgName").textContent = me.org.name;
     $("#userName").textContent = me.user.name + " · " + me.user.role;
+    $("#verifyBanner").hidden = Boolean(me.user.email_verified_at);
     showApp();
+    if (params.get("billing") === "success") alert("Thanks. Your Pro plan is being activated.");
     ui.team = (await api("GET", "/api/team")).team;
     renderCalc();
     await loadThreads();

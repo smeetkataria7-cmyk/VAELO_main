@@ -118,9 +118,15 @@ test("free plan enforces the 1 seat limit", { skip }, async () => {
   assert.equal(r.status, 402);
 });
 
-test("upgrading to pro lifts the seat limit, and billing reports engaged contacts", { skip }, async () => {
-  const up = await call("PATCH", "/api/org", { plan: "pro" });
-  assert.equal(up.status, 200);
+test("clients cannot change their own plan", { skip }, async () => {
+  const r = await call("PATCH", "/api/org", { plan: "premium" });
+  assert.equal(r.status, 200);
+  const me = await call("GET", "/api/me");
+  assert.equal(me.body.org.plan, "free");
+});
+
+test("upgrading to pro (as Stripe would) lifts the seat limit, and billing reports engaged contacts", { skip }, async () => {
+  await pool.query("update orgs set plan = 'pro'");
   const r = await call("POST", "/api/team", { name: "Agent", email: "agent@example.com", password: "password123", role: "agent" });
   assert.equal(r.status, 201);
   const billing = await call("GET", "/api/billing");
@@ -153,4 +159,91 @@ test("dev inbound is unavailable when a live Meta token is set", { skip }, async
   } finally {
     delete process.env.META_ACCESS_TOKEN;
   }
+});
+
+const mail = require("../src/mail");
+const stripeLib = require("../src/stripe");
+const crypto = require("node:crypto");
+
+test("security headers are sent on every response", { skip }, async () => {
+  const r = await fetch(base + "/api/me");
+  assert.equal(r.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(r.headers.get("x-frame-options"), "DENY");
+  assert.match(r.headers.get("content-security-policy"), /default-src 'self'/);
+});
+
+test("password reset: unknown email gets the same answer, real email gets a working one-time link", { skip }, async () => {
+  const unknown = await call("POST", "/api/password/request", { email: "nobody@example.com" }, false);
+  assert.equal(unknown.status, 200);
+  const before = mail.sentMail.length;
+  const known = await call("POST", "/api/password/request", { email: "owner@example.com" }, false);
+  assert.equal(known.body.message, unknown.body.message);
+  assert.equal(mail.sentMail.length, before + 1);
+  const link = mail.sentMail.at(-1).text.match(/\?reset=([\w-]+)/)[1];
+
+  const bad = await call("POST", "/api/password/reset", { token: "wrong", password: "newpassword1" }, false);
+  assert.equal(bad.status, 400);
+  const ok = await call("POST", "/api/password/reset", { token: link, password: "newpassword1" }, false);
+  assert.equal(ok.status, 200);
+  const reused = await call("POST", "/api/password/reset", { token: link, password: "anotherpass1" }, false);
+  assert.equal(reused.status, 400, "a reset link works only once");
+  const login = await call("POST", "/api/login", { email: "owner@example.com", password: "newpassword1" }, false);
+  assert.equal(login.status, 200);
+});
+
+test("email verification link confirms the address once", { skip }, async () => {
+  const link = mail.sentMail.filter((m) => m.subject.includes("Confirm")).at(-1).text.match(/\?verify=([\w-]+)/)[1];
+  const ok = await call("POST", "/api/verify", { token: link }, false);
+  assert.equal(ok.status, 200);
+  const again = await call("POST", "/api/verify", { token: link }, false);
+  assert.equal(again.status, 400);
+});
+
+test("checkout says billing is not set up when Stripe is not configured", { skip }, async () => {
+  delete process.env.STRIPE_SECRET_KEY;
+  const r = await call("POST", "/api/billing/checkout", {});
+  assert.equal(r.status, 503);
+});
+
+function signedStripe(event, secret) {
+  const body = JSON.stringify(event);
+  const t = Math.floor(Date.now() / 1000);
+  const v1 = crypto.createHmac("sha256", secret).update(`${t}.${body}`).digest("hex");
+  return { body, header: `t=${t},v1=${v1}` };
+}
+
+test("stripe webhook rejects bad signatures and upgrades the org on a signed checkout", { skip }, async () => {
+  const secret = "whsec_test_123";
+  process.env.STRIPE_WEBHOOK_SECRET = secret;
+  await pool.query("update orgs set plan = 'free'");
+  const event = { type: "checkout.session.completed", data: { object: { client_reference_id: "1", customer: "cus_1", subscription: "sub_1" } } };
+  const { body, header } = signedStripe(event, secret);
+
+  const forged = await fetch(base + "/api/webhooks/stripe", { method: "POST", headers: { "Content-Type": "application/json", "Stripe-Signature": header.replace(/v1=\w+/, "v1=deadbeef") }, body });
+  assert.equal(forged.status, 400);
+
+  const good = await fetch(base + "/api/webhooks/stripe", { method: "POST", headers: { "Content-Type": "application/json", "Stripe-Signature": header }, body });
+  assert.equal(good.status, 200);
+  const org = (await pool.query("select plan, stripe_subscription_id from orgs where id = 1")).rows[0];
+  assert.equal(org.plan, "pro");
+  assert.equal(org.stripe_subscription_id, "sub_1");
+
+  const cancel = signedStripe({ type: "customer.subscription.deleted", data: { object: { id: "sub_1" } } }, secret);
+  await fetch(base + "/api/webhooks/stripe", { method: "POST", headers: { "Content-Type": "application/json", "Stripe-Signature": cancel.header }, body: cancel.body });
+  assert.equal((await pool.query("select plan from orgs where id = 1")).rows[0].plan, "free");
+  delete process.env.STRIPE_WEBHOOK_SECRET;
+});
+
+test("the verify helper rejects a timestamp outside 5 minutes", { skip }, async () => {
+  const old = Math.floor(Date.now() / 1000) - 3600;
+  const body = "{}";
+  const v1 = crypto.createHmac("sha256", "s").update(`${old}.${body}`).digest("hex");
+  assert.equal(stripeLib.verifyWebhook(body, `t=${old},v1=${v1}`, "s"), null);
+});
+
+// Keep last: it uses up the login rate limit for this IP.
+test("login is rate limited after repeated failures", { skip }, async () => {
+  let last;
+  for (let i = 0; i < 12; i++) last = await call("POST", "/api/login", { email: "owner@example.com", password: "wrong-pass" }, false);
+  assert.equal(last.status, 429);
 });
