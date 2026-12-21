@@ -8,6 +8,18 @@
   --accent: #d6ff3f;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
+.auth { position: fixed; inset: 0; display: grid; place-items: center; background: var(--black); padding: 20px; z-index: 10; }
+.auth-card { width: 100%; max-width: 380px; display: grid; gap: 16px; }
+.auth-tabs { display: flex; gap: 6px; }
+.stack { display: grid; gap: 10px; }
+.stack input, .stack button { width: 100%; }
+.stack input { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; color: inherit; font: inherit; }
+.error { color: #ff7a7a; font-size: 12px; margin: 8px 0 0; }
+.muted-line { color: var(--dim); font-size: 11px; margin: 2px 0 8px; }
+.side-foot .chip { margin-top: 6px; }
+.usage { margin: 18px 0; max-width: 620px; }
+.usage p { line-height: 1.7; }
 body {
   margin: 0; background: var(--black); color: var(--off);
   font-family: "Montserrat", system-ui, sans-serif; font-size: 14px;

@@ -10,7 +10,30 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<div class="app">
+<section id="auth" class="auth" hidden>
+  <div class="auth-card card">
+    <div class="brand">Vaelo <span>Messages</span></div>
+    <div class="auth-tabs">
+      <button class="chip active" data-auth="login">Sign in</button>
+      <button class="chip" data-auth="signup">Create account</button>
+    </div>
+    <form id="loginForm" class="stack">
+      <input name="email" type="email" required placeholder="Email" autocomplete="username">
+      <input name="password" type="password" required placeholder="Password" autocomplete="current-password">
+      <button class="btn" type="submit">Sign in</button>
+    </form>
+    <form id="signupForm" class="stack" hidden>
+      <input name="orgName" required placeholder="Business name">
+      <input name="name" required placeholder="Your name">
+      <input name="email" type="email" required placeholder="Email" autocomplete="username">
+      <input name="password" type="password" required minlength="8" placeholder="Password (8+ characters)" autocomplete="new-password">
+      <button class="btn" type="submit">Create account</button>
+    </form>
+    <p id="authError" class="error" hidden></p>
+  </div>
+</section>
+
+<div class="app" hidden id="appShell">
   <aside class="side">
     <div class="brand">Vaelo <span>Messages</span></div>
     <nav>
@@ -20,7 +43,11 @@
       <button class="nav-item" data-page="team">Team</button>
       <button class="nav-item" data-page="billing">Billing</button>
     </nav>
-    <div class="side-foot">Prototype · sample data<br>Not connected to Meta yet</div>
+    <div class="side-foot">
+      <div id="orgName"></div>
+      <div id="userName" class="muted-line"></div>
+      <button class="chip" id="logoutBtn">Sign out</button>
+    </div>
   </aside>
 
   <main class="main">
@@ -77,7 +104,18 @@
     <!-- TEAM -->
     <section class="page" id="page-team">
       <h1>Team</h1>
-      <p class="muted"><span id="seatCount"></span> seats used.</p>
+      <p class="muted"><span id="seatCount"></span></p>
+      <form id="teamForm" class="card form-row">
+        <input name="name" required placeholder="Name">
+        <input name="email" type="email" required placeholder="Email">
+        <input name="password" type="password" required minlength="8" placeholder="Temporary password">
+        <select name="role" class="ctl">
+          <option value="agent">Agent</option>
+          <option value="admin">Admin</option>
+        </select>
+        <button class="btn" type="submit">Add member</button>
+      </form>
+      <p id="teamError" class="error" hidden></p>
       <ul class="list" id="teamList"></ul>
     </section>
 
@@ -99,6 +137,7 @@
           <ul><li>Unlimited seats</li><li>Unlimited automations</li><li>Roles and permissions</li><li>Dedicated manager</li></ul>
         </div>
       </div>
+      <div class="card usage" id="usage"></div>
       <div class="card calc">
         <h3>Pro cost calculator</h3>
         <label>Engaged contacts per month: <strong id="engVal">2,500</strong></label>
